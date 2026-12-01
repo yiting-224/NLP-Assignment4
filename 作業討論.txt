@@ -1,0 +1,11 @@
+學生提問：
+助教您好，關於 HW4 的繳交檔案與規則有兩點想確認：
+最終繳交 .ipynb 的內容範圍與「最多 3 個語言模型」認定： 由於報告第 2 題需要比較不同方法（例如 ≤ 2B 的 SFT 與 ≤ 10B 的 ICL），而繳交的 .ipynb 須能在 Kaggle 上直接執行檢驗。請問最終繳交的 .ipynb 是否只需要包含「產生最終 submission.csv 的系統程式碼」（嚴格 ≤ 3 個模型），其餘對照實驗（如不同小模型 SFT、解碼參數比較）在獨立的 notebook 跑完後，將完整模型 checkpoint、設定與實驗結果整理進 Report 即可？ 或者對照實驗的程式碼也必須一併放在繳交的 .ipynb 裡？若是後者，請問「語言模型總數 ≤ 3」是以最終推論系統計算，還是整份 .ipynb 裡所有對照實驗加總？
+Kaggle 執行檢驗的網路環境： 看到 sample_code.ipynb 預設網路是關閉的（使用掛載的 Kaggle Models）。請問我們在 Kaggle 執行與助教後續檢驗最終 .ipynb 時，是否允許開啟 Internet 直接從 Hugging Face 下載預訓練權重？還是必須離線並以 Kaggle Models／Dataset 方式掛載？
+
+
+助教回覆：
+1.實驗的程式碼你可以放在 report markdown 之後，也可以自己在獨立 notebook 跑完後，把跑出來的實驗結果放進你的 report進行撰寫，沒有規定要交實驗程式碼
+2.最終繳交給我們的 notebook 是從你最後 kaggle 選擇繳交最好的 csv file 的那個完整程式碼（需要有你的模型推論，以及在最後產生 submission.csv）
+3.「語言模型總數 ≤ 3」是以最終推論系統計算
+4.你可以開啟 internet 下載模型權重，我們重跑也會開啟  internet，所以離線的話我們這邊重跑可能抓不到你的資料
