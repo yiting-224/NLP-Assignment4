@@ -1,0 +1,6 @@
+{"_note": "hw4-exp (Kaggle T4x2), 134 train+dev tasks, Qwen2.5-Coder-1.5B-Instruct, greedy; values = (pass@1, vote acc). Q3 part hung in vLLM beam_search and was cancelled at 12h.",
+ "small zero-shot greedy": [0.5821, 0.5746],
+ "small 4-shot ICL greedy": [0.5746, 0.5522],
+ "small LoRA-SFT (2-fold CV) greedy": [0.5224, 0.5],
+ "sft_loss": {"fold0": [8.374, 4.635, 2.264], "fold1": [8.950, 4.601, 2.111]},
+ "7B ICL greedy secs": 76}

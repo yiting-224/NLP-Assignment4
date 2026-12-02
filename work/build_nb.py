@@ -15,6 +15,14 @@ p.add_argument("--test", type=int, default=1)
 p.add_argument("--limit", type=int, default=0)
 p.add_argument("--report", default="")
 p.add_argument("--extra", default="")
+p.add_argument("--thinking", default="")          # models run with enable_thinking=True
+p.add_argument("--think-n", type=int, default=4)  # samples per task for thinking models (no greedy)
+p.add_argument("--max-new-tokens", type=int, default=1024)
+p.add_argument("--think-max-tokens", type=int, default=7168)
+p.add_argument("--max-model-len", type=int, default=6144)
+p.add_argument("--test-ids", default="")
+p.add_argument("--time-budget", type=int, default=10 * 3600)   # seconds of notebook time before generation stops
+p.add_argument("--chunk", type=int, default=96)                 # rows per generation chunk (thinking models)
 args = p.parse_args()
 
 core = open("core.py").read()
@@ -70,7 +78,15 @@ MODELS = {json.dumps(args.models.split(","))}      # at most 3 language models i
 N_SAMPLES = {args.nsamples}          # sampled candidates per task and per model (plus 1 greedy)
 TEMPERATURE = {args.temperature}
 TOP_P = 0.95
-MAX_NEW_TOKENS = 1024
+MAX_NEW_TOKENS = {args.max_new_tokens}
+THINKING_MODELS = {json.dumps([m for m in args.thinking.split(",") if m])}   # reasoning ("thinking") mode on
+THINK_N = {args.think_n}            # sampled reasoning traces per task for thinking models
+THINK_MAX_TOKENS = {args.think_max_tokens}
+MAX_MODEL_LEN = {args.max_model_len}
+TEST_IDS = {json.dumps(json.load(open(args.test_ids)) if args.test_ids else None)}
+TIME_BUDGET = {args.time_budget}   # seconds: stop starting new generation chunks after this (Kaggle 12h limit)
+CHUNK = {args.chunk}
+T0 = time.time()
 N_SHOTS = 4
 RUN_DEV = {bool(args.dev)}
 RUN_TEST = {bool(args.test)}
@@ -93,6 +109,9 @@ if template_path.is_file():
         template = list(csv.DictReader(f))
     by_id = {{row["task_id"]: row for row in questions}}
     questions = [by_id[row["task_id"]] for row in template]
+if TEST_IDS:
+    by_task = {{q["task_id"]: q for q in questions}}
+    questions = [by_task[t] for t in TEST_IDS]   # keep the given (priority) order
 if LIMIT:
     questions = questions[:LIMIT]
 print(len(questions), len(train_rows), len(dev_rows))
@@ -191,24 +210,40 @@ import torch
 from vllm import LLM, SamplingParams
 
 def generate_all(model_name, rows):
+    think = model_name in THINKING_MODELS
     llm = LLM(model=model_name, dtype="half", tensor_parallel_size=torch.cuda.device_count(),
-              max_model_len=6144, gpu_memory_utilization=0.92, seed=SEED, trust_remote_code=False,
+              max_model_len=MAX_MODEL_LEN, gpu_memory_utilization=0.92, seed=SEED, trust_remote_code=False,
               **LLM_KWARGS.get(model_name, {}))
     tok = llm.get_tokenizer()
     prompts = []
     for r in rows:
         prompts.append(tok.apply_chat_template(build_messages(r), tokenize=False,
-                                               add_generation_prompt=True, enable_thinking=False))
-    greedy = SamplingParams(temperature=0.0, max_tokens=MAX_NEW_TOKENS, seed=SEED)
-    sampled = SamplingParams(n=N_SAMPLES, temperature=TEMPERATURE, top_p=TOP_P,
-                             max_tokens=MAX_NEW_TOKENS, seed=SEED)
+                                               add_generation_prompt=True, enable_thinking=think))
     t = time.time()
-    g_out = llm.generate(prompts, greedy)
-    s_out = llm.generate(prompts, sampled) if N_SAMPLES else [None] * len(rows)
-    print(model_name, "generation secs", round(time.time() - t), flush=True)
+    if think:
+        # reasoning mode: Qwen's recommended sampling for thinking (T=0.6, top_p=0.95, top_k=20), no greedy
+        sp = SamplingParams(n=THINK_N, temperature=0.6, top_p=0.95, top_k=20, max_tokens=THINK_MAX_TOKENS, seed=SEED)
+        g_out, s_out = [], []
+        longest = 0.0   # slowest chunk so far: do not start a chunk that would not finish inside the budget
+        for c in range(0, len(prompts), CHUNK):   # chunked so a long run can stop early and keep its results
+            if time.time() - T0 + 1.2 * longest > TIME_BUDGET:
+                print("time budget reached after", c, "rows", flush=True)
+                break
+            tc = time.time()
+            s_out += llm.generate(prompts[c:c + CHUNK], sp)
+            longest = max(longest, time.time() - tc)
+            g_out += [None] * (len(s_out) - len(g_out))
+            print(model_name, "rows done", len(s_out), "elapsed", round(time.time() - t), flush=True)
+    else:
+        greedy = SamplingParams(temperature=0.0, max_tokens=MAX_NEW_TOKENS, seed=SEED)
+        sampled = SamplingParams(n=N_SAMPLES, temperature=TEMPERATURE, top_p=TOP_P,
+                                 max_tokens=MAX_NEW_TOKENS, seed=SEED)
+        g_out = llm.generate(prompts, greedy)
+        s_out = llm.generate(prompts, sampled) if N_SAMPLES else [None] * len(rows)
+    print(model_name, "thinking" if think else "", "generation secs", round(time.time() - t), flush=True)
     result = []
-    for r, g, s in zip(rows, g_out, s_out):
-        texts = [g.outputs[0].text] + ([o.text for o in s.outputs] if s is not None else [])
+    for r, g, s in zip(rows[:len(s_out)], g_out, s_out):
+        texts = ([g.outputs[0].text] if g is not None else []) + ([o.text for o in s.outputs] if s is not None else [])
         result.append(texts)
     del llm
     gc.collect(); torch.cuda.empty_cache()
@@ -234,6 +269,13 @@ for m in MODELS:
         raw[m] = generate_all(m, all_rows)
     json.dump(raw, open(OUTPUT_DIR / "raw_generations.json", "w"))
 MODELS = [m for m in MODELS if m in raw]
+n_done = min(len(raw[m]) for m in MODELS) if MODELS else 0
+all_rows = all_rows[:n_done]
+for m in MODELS:
+    raw[m] = raw[m][:n_done]
+if RUN_TEST:
+    questions = all_rows[len(eval_rows) if RUN_DEV else 0:]
+json.dump([r["task_id"] for r in all_rows], open(OUTPUT_DIR / "row_ids.json", "w"))
 print("models used:", MODELS)
 assert MODELS, "every model failed to load"
 """)

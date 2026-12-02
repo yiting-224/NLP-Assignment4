@@ -1,0 +1,58 @@
+{
+ "beam1 (greedy)": {
+  "pass@1": 0.5373,
+  "vote_acc": 0.5075,
+  "pass@n": 0.5373,
+  "secs": 313,
+  "mean_chars": 146
+ },
+ "beam2": {
+  "pass@1": 0.5821,
+  "vote_acc": 0.5597,
+  "pass@n": 0.5821,
+  "secs": 1312,
+  "mean_chars": 141
+ },
+ "beam4": {
+  "pass@1": 0.597,
+  "vote_acc": 0.5821,
+  "pass@n": 0.597,
+  "secs": 920,
+  "mean_chars": 143
+ },
+ "beam8": {
+  "pass@1": 0.597,
+  "vote_acc": 0.5746,
+  "pass@n": 0.597,
+  "secs": 1628,
+  "mean_chars": 143
+ },
+ "T=0.2 n=8": {
+  "pass@1": 0.5317,
+  "vote_acc": 0.5672,
+  "pass@n": 0.6642,
+  "secs": 1619,
+  "mean_chars": 148
+ },
+ "T=0.6 n=8": {
+  "pass@1": 0.5373,
+  "vote_acc": 0.6269,
+  "pass@n": 0.7612,
+  "secs": 1797,
+  "mean_chars": 160
+ },
+ "T=1.0 n=8": {
+  "pass@1": 0.417,
+  "vote_acc": 0.5373,
+  "pass@n": 0.7239,
+  "secs": 2409,
+  "mean_chars": 230
+ },
+ "T=1.4 n=8": {
+  "pass@1": 0.2183,
+  "vote_acc": 0.4254,
+  "pass@n": 0.5597,
+  "secs": 3447,
+  "mean_chars": 365
+ }
+}
