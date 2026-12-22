@@ -83,7 +83,7 @@ THINKING_MODELS = {json.dumps([m for m in args.thinking.split(",") if m])}   # r
 THINK_N = {args.think_n}            # sampled reasoning traces per task for thinking models
 THINK_MAX_TOKENS = {args.think_max_tokens}
 MAX_MODEL_LEN = {args.max_model_len}
-TEST_IDS = {json.dumps(json.load(open(args.test_ids)) if args.test_ids else None)}
+TEST_IDS = {repr(json.load(open(args.test_ids)) if args.test_ids else None)}
 TIME_BUDGET = {args.time_budget}   # seconds: stop starting new generation chunks after this (Kaggle 12h limit)
 CHUNK = {args.chunk}
 T0 = time.time()
@@ -94,6 +94,7 @@ LIMIT = {args.limit}                 # debug: only the first LIMIT tasks (0 = al
 SEED = 2026
 SKIP_FAILED_MODELS = False
 LLM_KWARGS = {{}}
+THINK_SAMPLING = {{}}   # per-model overrides of the thinking sampling parameters (model-card recommendations)
 {args.extra}
 
 def read_jsonl(name):
@@ -129,6 +130,9 @@ for r in train_rows + dev_rows:
     r["inputs"] = inputs_from_asserts(r)
     if r["inputs"]:
         eval_rows.append(r)
+eval_rows = eval_rows[globals().get("EVAL_START", 0):]   # optional: resume a partial dev run
+if globals().get("EVAL_IDS"):   # optional: only these dev tasks (e.g. the ones a new voter could still change)
+    eval_rows = [r for r in eval_rows if r["task_id"] in set(EVAL_IDS)]
 if LIMIT:
     eval_rows = eval_rows[:LIMIT]
 print("eval tasks:", len(eval_rows))
@@ -222,7 +226,8 @@ def generate_all(model_name, rows):
     t = time.time()
     if think:
         # reasoning mode: Qwen's recommended sampling for thinking (T=0.6, top_p=0.95, top_k=20), no greedy
-        sp = SamplingParams(n=THINK_N, temperature=0.6, top_p=0.95, top_k=20, max_tokens=THINK_MAX_TOKENS, seed=SEED)
+        kw = {**dict(n=THINK_N, temperature=0.6, top_p=0.95, top_k=20), **THINK_SAMPLING.get(model_name, {})}
+        sp = SamplingParams(**kw, max_tokens=THINK_MAX_TOKENS, seed=SEED)
         g_out, s_out = [], []
         longest = 0.0   # slowest chunk so far: do not start a chunk that would not finish inside the budget
         for c in range(0, len(prompts), CHUNK):   # chunked so a long run can stop early and keep its results
@@ -233,6 +238,7 @@ def generate_all(model_name, rows):
             s_out += llm.generate(prompts[c:c + CHUNK], sp)
             longest = max(longest, time.time() - tc)
             g_out += [None] * (len(s_out) - len(g_out))
+            json.dump({model_name: [[o.text for o in x.outputs] for x in s_out]}, open(OUTPUT_DIR / "raw_partial.json", "w"))
             print(model_name, "rows done", len(s_out), "elapsed", round(time.time() - t), flush=True)
     else:
         greedy = SamplingParams(temperature=0.0, max_tokens=MAX_NEW_TOKENS, seed=SEED)
@@ -271,6 +277,8 @@ for m in MODELS:
 MODELS = [m for m in MODELS if m in raw]
 n_done = min(len(raw[m]) for m in MODELS) if MODELS else 0
 all_rows = all_rows[:n_done]
+if RUN_DEV and n_done < len(eval_rows):   # time budget cut the dev set short
+    eval_rows = eval_rows[:n_done]
 for m in MODELS:
     raw[m] = raw[m][:n_done]
 if RUN_TEST:
