@@ -1,6 +1,6 @@
 # Report
 
-Your Kaggle username: 17568160
+Your Kaggle username: 17568160 (leaderboard team name; account username `yiting224`)
 
 Your public leaderboard score: 0.955 (selected submission `fresh_full5.csv`, produced by running this notebook on Kaggle)
 
@@ -26,9 +26,9 @@ The system is "sample many programs, run them, and let the outputs vote" (execut
 |---|---|---|---|---|
 | 1 | Qwen2.5-Coder-7B-Instruct, non-thinking | all 600 | 12 samples | T=0.8, top-p 0.95; ≤ 1024 tokens |
 | 2 | Qwen3-8B, thinking | all 600 | 4 samples | T=0.6, top-p 0.95, top-k 20 (model card); ≤ 6144 tokens |
-| 3 | Granite-4.2-8B, thinking | 130 tasks with a small vote margin (see (d)) | 4 samples | T=1.0, top-p 0.95 (model card); ≤ 8192 tokens |
+| 3 | Granite-4.2-8B, thinking | 126 tasks with a small vote margin (see (d); 130 for `S1m40.csv`) | 4 samples | T=1.0, top-p 0.95 (model card); ≤ 8192 tokens |
 
-The reasoning text before `</think>` is discarded. Approximate cost on T4 x2: 2 s per task for stage 1, about 60 s per task for stage 2 and about 2.5 minutes per task for stage 3. The whole run takes about 16 GPU-hours. Each stage saves its outputs, so the run can be split over two 12-hour Kaggle sessions, and the notebook resumes where it stopped. If only one session is run, it still writes a valid submission, in which Granite has covered only the closest votes.
+The reasoning text before `</think>` is discarded. Approximate cost on T4 x2: 2 s per task for stage 1, about 60 s per task for stage 2 and about 2.5 minutes per task for stage 3. The whole run takes about 16 GPU-hours. Each stage saves its outputs, so the run can be split over several 12-hour Kaggle sessions, and the notebook resumes where it stopped. If only one session is run, it still writes a valid submission from the finished part; Granite starts only after stages 1 and 2 are complete, so that file has no Granite votes if stage 2 did not finish.
 
 **(c) Post-processing and sandboxed execution.** From each generation we take the last fenced code block that defines the entry-point function. If there is none we fall back to the raw text, adding the signature if only a body was produced. Then we remove top-level asserts, prints and `__main__` blocks. Every candidate is executed on all of the task's inputs inside the WASI Python sandbox from the sample code (`wasi_python`; 10 s deadline, fuel and 512 MB memory limits). A candidate that crashes, times out or returns the wrong number of outputs is discarded. The sandbox runs in a separate Python process: importing vLLM or loading a model replaces the SIGSEGV handler that wasmtime needs, and `wasi_python` then refuses every call in that process. Outputs are normalized for grouping: tuples become lists, sets are sorted, and floats are rounded to 1e-6.
 
@@ -40,7 +40,7 @@ The reasoning text before `</think>` is discarded. Approximate cost on T4 x2: 2 
 | Qwen3-8B thinking sample | 10 |
 | Granite thinking sample | 15 |
 
-The *margin* of a task is the score of the winning cluster minus the runner-up. With weight 10, four agreeing Qwen3 samples (40) outweigh all 12 Coder candidates (12), and the Coder decides only when Qwen3 is split or fails. Granite is run only on the tasks whose Coder + Qwen3 margin is at most 40, i.e. where Qwen3 is not unanimous or some of its samples failed. These are 130 of the 600 test tasks; Q4 (c) shows why the other tasks do not need a third voter. The tie-break is first-seen in the order Coder, Qwen3, Granite.
+The *margin* of a task is the score of the winning cluster minus the runner-up. With weight 10, four agreeing Qwen3 samples (40) outweigh all 12 Coder candidates (12), and the Coder decides only when Qwen3 is split or fails. Granite is run only on the tasks whose Coder + Qwen3 margin is at most 40, i.e. where Qwen3 is not unanimous or some of its samples failed. These are 126 of the 600 test tasks in the `fresh_full5.csv` run (130 with the generations behind `S1m40.csv`); Q4 (c) shows why the other tasks do not need a third voter. The tie-break is first-seen in the order Coder, Qwen3, Granite.
 
 The weights were chosen with the local validation set and the public leaderboard (Q4). We selected two submissions on Kaggle, `fresh_full5.csv` and `S1m40.csv`. `fresh_full5.csv` (public 0.955) was produced by this notebook on Kaggle, run from the start and resumed over several sessions (Q4 (h)). The same code applied to the generations of our earlier experiment sessions gives `S1m40.csv` (public 0.950); we checked this locally, with 0 of 600 rows different. The two submissions differ on 8 of 600 test tasks, because the long sampled reasoning of Qwen3 is not reproduced bit for bit between vLLM runs. Of 2,304 Qwen3 samples compared, only 570 were identical, against 7,130 of 7,200 for the Coder. The experiment sessions also generated outputs that the final system does not use (greedy Coder answers, and Granite samples for tasks above the margin limit).
 
