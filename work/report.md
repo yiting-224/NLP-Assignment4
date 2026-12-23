@@ -1,10 +1,10 @@
 # Report
 
-Your Kaggle username: 17568160 (leaderboard team name; account username `yiting224`)
+Your Kaggle username: 17568160
 
-Your public leaderboard score: 0.955 (selected submission `fresh_full5.csv`, produced by running this notebook on Kaggle)
+Your public leaderboard score: 0.955
 
-Your private leaderboard score: (available after the competition closes on 12/23)
+Your private leaderboard score:
 
 1. (10%) Please describe the details of your implementation for the code generation system. (Please list all the models you use)
 
@@ -19,7 +19,7 @@ Answer:
 
 The system is "sample many programs, run them, and let the outputs vote" (execution-based self-consistency), organised as a **cascade**. A cheap model writes candidates for every task, a reasoning model adds candidates for every task, and the expensive reasoning of a third model is spent only where the vote is not yet decisive.
 
-**(a) Prompt construction (in-context learning).** For every test task we retrieve the 4 most similar training tasks with TF-IDF (word 1–2-grams, cosine similarity over the task descriptions; a training task never retrieves itself). They go into the chat as user/assistant demonstrations, the most similar one last. Each demonstration shows the task text, the required signature and the reference solution in one ```python block. The system prompt asks for one self-contained Python 3 function with the exact signature, standard library only, following the stated rules and edge cases literally, with no tests or explanation. The test tasks come with concrete `inputs`, so the user message also lists up to 6 concrete calls (e.g. `extract_singly([(3, 4, 5), (4, 5, 7), (1, 4)])`), which tells the model the exact argument types. All three models get the same prompt; for the thinking models the chat template is called with `enable_thinking=True`.
+**(a) Prompt construction (in-context learning).** For every test task I retrieve the 4 most similar training tasks with TF-IDF (word 1–2-grams, cosine similarity over the task descriptions; a training task never retrieves itself). They go into the chat as user/assistant demonstrations, the most similar one last. Each demonstration shows the task text, the required signature and the reference solution in one ```python block. The system prompt asks for one self-contained Python 3 function with the exact signature, standard library only, following the stated rules and edge cases literally, with no tests or explanation. The test tasks come with concrete `inputs`, so the user message also lists up to 6 concrete calls (e.g. `extract_singly([(3, 4, 5), (4, 5, 7), (1, 4)])`), which tells the model the exact argument types. All three models get the same prompt; for the thinking models the chat template is called with `enable_thinking=True`.
 
 **(b) Candidate generation: three stages, one per model (vLLM 0.34.0, fp16, tensor parallel over 2 T4 GPUs).**
 | Stage | Model | Tasks | Candidates per task | Decoding (the only setting of this model) |
@@ -30,7 +30,7 @@ The system is "sample many programs, run them, and let the outputs vote" (execut
 
 The reasoning text before `</think>` is discarded. Approximate cost on T4 x2: 2 s per task for stage 1, about 60 s per task for stage 2 and about 2.5 minutes per task for stage 3. The whole run takes about 16 GPU-hours. Each stage saves its outputs, so the run can be split over several 12-hour Kaggle sessions, and the notebook resumes where it stopped. If only one session is run, it still writes a valid submission from the finished part; Granite starts only after stages 1 and 2 are complete, so that file has no Granite votes if stage 2 did not finish.
 
-**(c) Post-processing and sandboxed execution.** From each generation we take the last fenced code block that defines the entry-point function. If there is none we fall back to the raw text, adding the signature if only a body was produced. Then we remove top-level asserts, prints and `__main__` blocks. Every candidate is executed on all of the task's inputs inside the WASI Python sandbox from the sample code (`wasi_python`; 10 s deadline, fuel and 512 MB memory limits). A candidate that crashes, times out or returns the wrong number of outputs is discarded. The sandbox runs in a separate Python process: importing vLLM or loading a model replaces the SIGSEGV handler that wasmtime needs, and `wasi_python` then refuses every call in that process. Outputs are normalized for grouping: tuples become lists, sets are sorted, and floats are rounded to 1e-6.
+**(c) Post-processing and sandboxed execution.** From each generation I take the last fenced code block that defines the entry-point function. If there is none I fall back to the raw text, adding the signature if only a body was produced. Then I remove top-level asserts, prints and `__main__` blocks. Every candidate is executed on all of the task's inputs inside the WASI Python sandbox from the sample code (`wasi_python`; 10 s deadline, fuel and 512 MB memory limits). A candidate that crashes, times out or returns the wrong number of outputs is discarded. The sandbox runs in a separate Python process: importing vLLM or loading a model replaces the SIGSEGV handler that wasmtime needs, and `wasi_python` then refuses every call in that process. Outputs are normalized for grouping: tuples become lists, sets are sorted, and floats are rounded to 1e-6.
 
 **(d) Weighted majority vote and the margin cascade.** Candidates whose output vectors over all inputs are identical form one cluster. A cluster's score is the sum of its members' weights, and the outputs of the best cluster are written to `submission.csv`. Weights per candidate:
 
@@ -42,15 +42,15 @@ The reasoning text before `</think>` is discarded. Approximate cost on T4 x2: 2 
 
 The *margin* of a task is the score of the winning cluster minus the runner-up. With weight 10, four agreeing Qwen3 samples (40) outweigh all 12 Coder candidates (12), and the Coder decides only when Qwen3 is split or fails. Granite is run only on the tasks whose Coder + Qwen3 margin is at most 40, i.e. where Qwen3 is not unanimous or some of its samples failed. These are 126 of the 600 test tasks in the `fresh_full5.csv` run (130 with the generations behind `S1m40.csv`); Q4 (c) shows why the other tasks do not need a third voter. The tie-break is first-seen in the order Coder, Qwen3, Granite.
 
-The weights were chosen with the local validation set and the public leaderboard (Q4). We selected two submissions on Kaggle, `fresh_full5.csv` and `S1m40.csv`. `fresh_full5.csv` (public 0.955) was produced by this notebook on Kaggle, run from the start and resumed over several sessions (Q4 (h)). The same code applied to the generations of our earlier experiment sessions gives `S1m40.csv` (public 0.950); we checked this locally, with 0 of 600 rows different. The two submissions differ on 8 of 600 test tasks, because the long sampled reasoning of Qwen3 is not reproduced bit for bit between vLLM runs. Of 2,304 Qwen3 samples compared, only 570 were identical, against 7,130 of 7,200 for the Coder. The experiment sessions also generated outputs that the final system does not use (greedy Coder answers, and Granite samples for tasks above the margin limit).
+The weights were chosen with the local validation set and the public leaderboard (Q4). I selected two submissions on Kaggle, `fresh_full5.csv` and `S1m40.csv`. `fresh_full5.csv` (public 0.955) was produced by this notebook on Kaggle, run from the start and resumed over several sessions (Q4 (h)). The same code applied to the generations of our earlier experiment sessions gives `S1m40.csv` (public 0.950); I checked this locally, with 0 of 600 rows different. The two submissions differ on 8 of 600 test tasks, because the long sampled reasoning of Qwen3 is not reproduced bit for bit between vLLM runs. Of 2,304 Qwen3 samples compared, only 570 were identical, against 7,130 of 7,200 for the Coder. The experiment sessions also generated outputs that the final system does not use (greedy Coder answers, and Granite samples for tasks above the margin limit).
 
-**Local validation.** The 103 train + 31 dev tasks have hidden asserts. We parse the call arguments out of the asserts to get `inputs`, and evaluate exactly as on the test set. Train tasks are scored leave-one-out, i.e. they never see themselves as a demonstration. All "eval" numbers in this report are accuracies on these 134 tasks; a task counts as solved when the chosen program passes all of its asserts.
+**Local validation.** The 103 train + 31 dev tasks have hidden asserts. I parse the call arguments out of the asserts to get `inputs`, and evaluate exactly as on the test set. Train tasks are scored leave-one-out, i.e. they never see themselves as a demonstration. All "eval" numbers in this report are accuracies on these 134 tasks; a task counts as solved when the chosen program passes all of its asserts.
 
 2. (10%) Have you compared other methods like In-context learning? Can its performance be better than supervised fine-tuning? Please present your analysis. 
 
 Answer:
 
-Yes. Because of the size limits, supervised fine-tuning (SFT) is only allowed for models below 2B, while in-context learning (ICL) can use models up to 10B. We compared both on the same 134 eval tasks (Kaggle T4, vLLM). The first five rows use greedy decoding:
+Yes. Because of the size limits, supervised fine-tuning (SFT) is only allowed for models below 2B, while in-context learning (ICL) can use models up to 10B. I compared both on the same 134 eval tasks (Kaggle T4, vLLM). The first five rows use greedy decoding:
 
 | Method | Model | Gradient? | eval accuracy |
 |---|---|---|---|
@@ -80,9 +80,9 @@ Analysis:
   - After sampling, voting and thinking they are about 20 points better.
   - Gradient-free use of larger models also allows *reasoning* (thinking) models, which no 1.5B fine-tune on 103 examples can replace.
 - **The demonstrations themselves matter less than expected for the small model** (4-shot 0.575 vs zero-shot 0.582). With long prompts (4 demonstrations, ~1.5k tokens) the 1.5B model gets slightly distracted, and the task prompts are already well specified (signature + example calls).
-  - We still keep the demonstrations for the 7–9B models. They show the expected answer format: one clean code block with the exact function name, which simplifies extraction.
+  - I still keep the demonstrations for the 7–9B models. They show the expected answer format: one clean code block with the exact function name, which simplifies extraction.
   - TF-IDF retrieval also picks demonstrations of the same kind of problem (string, list, math), showing the expected style of solution.
-  - We have no zero-shot vs 4-shot comparison for the 7B model: that experiment shared the Kaggle session in which beam search did not finish.
+  - I have no zero-shot vs 4-shot comparison for the 7B model: that experiment shared the Kaggle session in which beam search did not finish.
 
 3. (10%) Have you tried Beam search, different temperatures, etc. How will they affect the final performance? Please present your analysis. 
 
@@ -116,12 +116,12 @@ Analysis:
   - At T=0.6 the samples are diverse but still mostly sensible. pass@8 rises to 0.761 and the execution vote reaches **0.627, better than every beam width**.
   - At T≥1.0 the samples become long and often broken: average length grows from 150 to 365 characters and pass@1 drops to 0.22. The vote degrades because the correct answer is no longer the majority.
 - **Thinking models need sampling, a sufficient token budget and enough samples.**
-  - We use the model cards' settings: Qwen3 T=0.6, top-p 0.95, top-k 20; Granite T=1.0, top-p 0.95. Greedy decoding is discouraged for reasoning models because it tends to loop.
+  - I use the model cards' settings: Qwen3 T=0.6, top-p 0.95, top-k 20; Granite T=1.0, top-p 0.95. Greedy decoding is discouraged for reasoning models because it tends to loop.
   - With a 6144-token budget, 1.7–10.5% of Qwen3-8B's reasoning traces did not finish, and those samples are lost; the hardest tasks were hit most.
   - Retrying the 37 tasks with ≥ 2 lost samples at 20480 tokens cut the unfinished share to 3.4%, and 36 of the 37 tasks then had at least 2 finished samples.
   - More samples help with diminishing returns. On the 119 eval tasks with all models, using k of the 4 thinking samples per model gives 91.6 (k=1), 92.9 (k=2), 93.4 (k=3) and 94.0 (k=4) solved tasks, averaged over all subsets.
   - Granite samples matter more than Qwen3 samples: 4 Granite + 2 Qwen3 samples give 94.2, but 4 Qwen3 + 2 Granite give 92.3. A third voter is therefore worth more than further samples of the second one.
-- **Consequence for our system.** We use sampled candidates at a moderate temperature (T=0.8 for the 7B Coder, which tolerates a slightly higher temperature than the 1.5B model), and select with execution-based voting rather than beam search. Earlier versions also used the Coder's greedy answer as an extra candidate; the final system does not (Q4 (b)). Increasing the number of non-thinking samples also steadily helps (Q4).
+- **Consequence for our system.** I use sampled candidates at a moderate temperature (T=0.8 for the 7B Coder, which tolerates a slightly higher temperature than the 1.5B model), and select with execution-based voting rather than beam search. Earlier versions also used the Coder's greedy answer as an extra candidate; the final system does not (Q4 (b)). Increasing the number of non-thinking samples also steadily helps (Q4).
 
 4. (10%) Anything that can strengthen your report.
 
@@ -155,7 +155,7 @@ Two further observations:
 | final, fresh run of this notebook on Kaggle (**selected**, `fresh_full5.csv`) | – | **0.955** |
 | final, but with a 20480-token budget for Qwen3 (simulated from the long retry) | 0.813 | 0.945 |
 
-**One setting per model.** The rows above the final one mix several settings of the same model: greedy and T=0.8 for the Coder, 6k and 20k token budgets for Qwen3, two seeds for Granite. Counted strictly, a model used with different sampling parameters is more than one language model, so such a mix exceeds the limit of 3. We therefore rebuilt the system with one setting per model and kept all vote weights. This costs one public task compared with our best mixed system, and nothing on eval.
+**One setting per model.** The rows above the final one mix several settings of the same model: greedy and T=0.8 for the Coder, 6k and 20k token budgets for Qwen3, two seeds for Granite. At the time, I read the TA's discussion page as counting a model used with different sampling parameters as more than one language model, under which such a mix would exceed the limit of 3. (The TA later replied by email that the limit counts models by name; I kept the one-setting system.) I therefore rebuilt the system with one setting per model and kept all vote weights. This costs one public task compared with our best mixed system, and nothing on eval.
 
 The third voter is worth 2 public tasks with Qwen3.5-9B. With Granite it is worth 5 tasks. Because the number of language models is limited to 3, Granite *replaces* Qwen3.5-9B.
 
@@ -184,15 +184,15 @@ Granite fixes close tasks. On tasks where Qwen3 is unanimous, overriding it is s
 4. *Extra Granite samples, as seen on eval.* On the 26 eval tasks that received them they cost 2 tasks, while on the public leaderboard they gained 1 task. Both effects are within noise, and the final system does not use them.
 5. *A long-budget Granite retry*, tried on top of the mixed system with public 0.955 and analogous to the Qwen3 retry.
    - On 18 test tasks, ≥ 2 of the 4 Granite samples gave no usable program. 51 of those 72 samples had not finished reasoning within 8192 tokens.
-   - We re-ran Granite (4 new samples, 20480 tokens) on the 11 of them with a vote margin ≤ 60, plus 4 eval tasks chosen by the same rule. Only 6 of the 60 new samples were unfinished.
-   - Mostly the new samples confirmed the current answer. They changed 2 test answers, and the public score dropped from 0.955 to 0.950. On eval nothing changed (1 of the 4 tasks solved). We therefore did not add this stage.
+   - I re-ran Granite (4 new samples, 20480 tokens) on the 11 of them with a vote margin ≤ 60, plus 4 eval tasks chosen by the same rule. Only 6 of the 60 new samples were unfinished.
+   - Mostly the new samples confirmed the current answer. They changed 2 test answers, and the public score dropped from 0.955 to 0.950. On eval nothing changed (1 of the 4 tasks solved). I therefore did not add this stage.
 6. *Re-weighting the existing candidates* (tested on the mixed system). Coder weights ×1.5 and ×2, a greedy weight of 3, and Qwen3-8B *non-thinking* candidates as extra votes changed no graded test answer; the only differences were int vs. float, or floats differing by about 1e-11, which the grader treats as equal. Halving the Coder weight changed the answer of one test task. Small weight changes therefore hardly matter any more.
-7. *A different 9B model in place of Qwen3-8B or the Coder.* `XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B` is an agentic-coding fine-tune of Qwen3.5-9B. We screened it on the 119 eval tasks that have all models:
+7. *A different 9B model in place of Qwen3-8B or the Coder.* `XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B` is an agentic-coding fine-tune of Qwen3.5-9B. I screened it on the 119 eval tasks that have all models:
    - Thinking mode: 79 tasks solved by its vote, against 87 for Qwen3-8B and 92 for Granite.
    - Non-thinking (13 candidates): 77, against 85 for the Coder.
-   - Swapped into the mixed system it gave 105 / 106 of 134 against 105 without it, which is no real change, so we did not use it.
-   - An observation on prompting: with our answer-only demonstrations, the model imitated them and skipped its reasoning (an empty `<think></think>`) until we started the assistant turn with `<think>`. Even then, its reasoning was short (median 220 characters).
-8. *Another non-thinking model in place of the Coder.* `EssentialAI/rnj-1.5-instruct` (8.31B) was screened on all 134 eval tasks with 12 samples per task. We fixed the criteria before the run: at least 104 tasks by its own vote (the Coder solves 100) and at least 110 in the full system (109 with the Coder).
+   - Swapped into the mixed system it gave 105 / 106 of 134 against 105 without it, which is no real change, so I did not use it.
+   - An observation on prompting: with our answer-only demonstrations, the model imitated them and skipped its reasoning (an empty `<think></think>`) until I started the assistant turn with `<think>`. Even then, its reasoning was short (median 220 characters).
+8. *Another non-thinking model in place of the Coder.* `EssentialAI/rnj-1.5-instruct` (8.31B) was screened on all 134 eval tasks with 12 samples per task. I fixed the criteria before the run: at least 104 tasks by its own vote (the Coder solves 100) and at least 110 in the full system (109 with the Coder).
 
    | Model in the Coder's place | own vote | full system |
    |---|---|---|
@@ -201,14 +201,14 @@ Granite fixes close tasks. On tasks where Qwen3 is unanimous, overriding it is s
    | rnj-1.5, T=0.8, plain RoPE | 90 | 109 |
    | rnj-1.5, T=0.4, plain RoPE | 83 | 109 |
 
-   - The first result was far too low for a code model, so we checked it with the real weights in float32. Half precision was not the cause: the fp16 version predicted the same next tokens. The yarn scaling in the model's config, made for 160k-token contexts, was: with plain RoPE the reference solutions became more likely on all 12 eval tasks we checked (mean log-probability -0.39 instead of -0.67).
-   - With that fixed, its own vote rose from 51 to 90, still below the Coder, and the full system did not improve. We kept the Coder.
+   - The first result was far too low for a code model, so I checked it with the real weights in float32. Half precision was not the cause: the fp16 version predicted the same next tokens. The yarn scaling in the model's config, made for 160k-token contexts, was: with plain RoPE the reference solutions became more likely on all 12 eval tasks I checked (mean log-probability -0.39 instead of -0.67).
+   - With that fixed, its own vote rose from 51 to 90, still below the Coder, and the full system did not improve. I kept the Coder.
 
-**(f) Eval and public leaderboard disagree, so we never tuned on one alone.** Giving the thinking models more weight lowered eval (0.791 → 0.761 in an early system) while the public score went up (0.900 → 0.905; later 0.910 → 0.920 for Qwen3 weight 5 → 10). Most remaining eval errors are tasks where the Coder is right and the thinking models agree on a different reading of the description.
+**(f) Eval and public leaderboard disagree, so I never tuned on one alone.** Giving the thinking models more weight lowered eval (0.791 → 0.761 in an early system) while the public score went up (0.900 → 0.905; later 0.910 → 0.920 for Qwen3 weight 5 → 10). Most remaining eval errors are tasks where the Coder is right and the thinking models agree on a different reading of the description.
 
 Our hypothesis: the eval tasks use the original MBPP descriptions, while the test descriptions were clarified by the TAs. With precise descriptions, careful reasoning pays off more. On the vaguer MBPP texts, the non-thinking model's "most conventional" guess more often matches the hidden asserts.
 
-We therefore chose weights that were good on both, preferring public-leaderboard evidence for weights of the reasoning models.
+I therefore chose weights that were good on both, preferring public-leaderboard evidence for weights of the reasoning models.
 
 **(g) Leaderboard progression (public score).**
 | Submission | public |
@@ -227,10 +227,10 @@ We therefore chose weights that were good on both, preferring public-leaderboard
 
 **(h) Engineering notes.**
 - *vLLM on Kaggle.* vLLM 0.34.0 needed two small patches on Kaggle's T4 image:
-  - Its kernel warm-up unconditionally imports a CuTe-DSL (`cutlass`) module used only by MiniMax-M3; we made that import optional.
-  - FlashInfer's JIT links against `libcuda.so`, which we symlink into a writable directory.
+  - Its kernel warm-up unconditionally imports a CuTe-DSL (`cutlass`) module used only by MiniMax-M3; I made that import optional.
+  - FlashInfer's JIT links against `libcuda.so`, which I symlink into a writable directory.
 - *Resumable stages.* Every generation stage runs in chunks under a time budget and saves its outputs, so a 12-hour session always keeps its finished results and a new session resumes it.
-- *How the selected submission was produced.* We ran this notebook on Kaggle from the start. Session 1 generated all Coder samples and 576 of the 600 Qwen3 tasks, then stopped at the time budget. The next sessions loaded the saved stage outputs, generated the remaining Qwen3 and Granite tasks, and executed and voted. In two of these sessions the sandbox refused every call after vLLM had been imported or a model loaded (see (c)). The first wrote a submission from Coder votes only, which we did not submit. The second stopped on a check that we added after the first failure. We then moved the sandbox into a separate process. Kaggle does not pass a failed session's output to the next one, so we attached the saved stage outputs (this notebook's own generations) as a private Kaggle dataset. The last session generated nothing: it executed all candidates, voted and wrote `fresh_full5.csv`. The notebook also stops with an error if no candidate of a stage returns outputs.
+- *How the selected submission was produced.* I ran this notebook on Kaggle from the start. Session 1 generated all Coder samples and 576 of the 600 Qwen3 tasks, then stopped at the time budget. The next sessions loaded the saved stage outputs, generated the remaining Qwen3 and Granite tasks, and executed and voted. In two of these sessions the sandbox refused every call after vLLM had been imported or a model loaded (see (c)). The first wrote a submission from Coder votes only, which I did not submit. The second stopped on a check that I added after the first failure. I then moved the sandbox into a separate process. Kaggle does not pass a failed session's output to the next one, so I attached the saved stage outputs (this notebook's own generations) as a private Kaggle dataset. The last session generated nothing: it executed all candidates, voted and wrote `fresh_full5.csv`. The notebook also stops with an error if no candidate of a stage returns outputs.
 - *S1m40.csv.* The generations behind `S1m40.csv` were produced in several experiment sessions (one per stage, or per subset of tasks) with the same prompts and sampling settings. The only difference: in those sessions the TF-IDF vocabulary was fit on that session's subset of test tasks, which can change a retrieved demonstration for a few tasks.
 - *Margin computation.* Computing the margin needs the executed outputs of the earlier stages, so execution runs after each stage rather than once at the end.
 
@@ -238,17 +238,18 @@ We therefore chose weights that were good on both, preferring public-leaderboard
 
 Answer:
 
-I used Claude (Anthropic, through the Claude Code agent) extensively in this assignment. Under my direction it:
-- designed and implemented most of the system: prompt construction, vLLM generation, candidate post-processing, sandboxed execution and voting, the margin cascade, and the vLLM compatibility patches for Kaggle;
-- wrote and ran the experiment and analysis scripts, on Kaggle and on my local GPU;
-- pushed the notebooks to Kaggle, submitted the CSVs, and analyzed the results;
-- drafted this report.
+I used Anthropic's Claude (through Claude Code; Claude Opus 5.5 and Claude Sonnet 5.6) as a supporting tool throughout this assignment, for system design, code implementation, debugging, experiments, analysis of the results, and report writing. Every code cell of this notebook carries a short Generative AI usage comment that points to this question.
 
-My part: I provided the assignment requirements and constraints, made the decisions on what to run and where, and reviewed the code, the results and the report. All numbers come from our own runs. Code cells written with Claude's help are marked with a comment in the notebook.
+My own contributions included setting the goal and the rules of the work: to rank as high as possible on the leaderboard while strictly following the assignment rules, including the limits on model size and on the number of models, with no external API and no external or LLM-generated training data. I required the TA's discussion page to be checked again before further optimisation experiments, so that each experiment stayed within the latest clarifications. I also emailed the TA about how repeated samples and different settings of one model are counted, whether a run longer than the 12-hour Kaggle limit is acceptable, and how much variation on a rerun is acceptable. The TA replied that up to three models with different names may take part in the pipeline, and that the running time is not restricted, although the trade-off between system complexity and running time should be kept in mind.
 
-Generative AI was not used to produce the competition outputs themselves. They come only from the three open-weight models listed in Q1, run on Kaggle; no external API and no external or LLM-generated training data were used.
+During the project, I decided which proposed experiments to run, when to pause them, and when to run the final system once from start to finish. I reviewed the code, the results and the report. For the final submissions, I selected `fresh_full5.csv`, produced by this notebook, and `S1m40.csv`, produced by the same system from earlier generations. Both use one mode and one sampling setting per model.
+
+Under my direction, Claude designed and implemented most of the system (prompt construction, vLLM generation, candidate post-processing, sandboxed execution and voting, the margin cascade, and the vLLM compatibility patches for Kaggle), wrote and ran the experiment and analysis scripts on my Kaggle account and on my local GPU, pushed the notebooks, submitted the CSV files, analysed the results, and drafted this report. In this report, "I" refers to work carried out under my direction; much of the implementation and many of the experiments and checks were done by Claude, as described above.
+
+Generative AI was not used to produce the competition outputs themselves. They come only from the three open-weight models listed in Q1, run on Kaggle. All numbers in this report come from our own runs.
 
 References:
+
 - The sandbox runner and the submission format are adapted from the course's `sample_code.ipynb`.
 - Models: https://huggingface.co/Qwen (Qwen2.5-Coder-7B-Instruct, Qwen3-8B, Qwen3.5-9B, Qwen2.5-Coder-1.5B-Instruct) and https://huggingface.co/ibm-granite/granite-4.2-8b; tested only: https://huggingface.co/XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B and https://huggingface.co/EssentialAI/rnj-1.5-instruct. The thinking-mode sampling settings come from the model cards.
 - Inference engine: vLLM (https://github.com/vllm-project/vllm).
